@@ -1,0 +1,21 @@
+# Regression cases for tools/regress.py.
+# Each case: replay file, frame count, optional pokes (ADDR=VAL[@FIRST-LAST]) and arguments.
+# Golden logs (tests/golden/<name>.log) hold per-frame RAM hash, cycle count and
+# framebuffer hash; they contain no ROM data.
+# Known RAM: $2A = stage (0-7 robots, 8-13 Wily), $06C0 = energy of Mega Man (28 = full).
+cases:
+  - {name: start, replay: replays/start.txt, frames: 3000}
+  - {name: heatman, replay: replays/random_201.txt, frames: 6000, args: "--stage 0", pokes: ["6C0=1C@1856-999999"]}
+  - {name: airman, replay: replays/random_202.txt, frames: 6000, args: "--stage 1", pokes: ["6C0=1C@1856-999999"]}
+  - {name: woodman, replay: replays/random_201.txt, frames: 6000, args: "--stage 2", pokes: ["6C0=1C@1856-999999"]}
+  - {name: bubbleman, replay: replays/random_202.txt, frames: 6000, args: "--stage 3", pokes: ["6C0=1C@1856-999999"]}
+  - {name: quickman, replay: replays/random_201.txt, frames: 6000, args: "--stage 4", pokes: ["6C0=1C@1856-999999"]}
+  - {name: flashman, replay: replays/random_202.txt, frames: 6000, args: "--stage 5", pokes: ["6C0=1C@1856-999999"]}
+  - {name: metalman, replay: replays/random_201.txt, frames: 6000, args: "--stage 6", pokes: ["6C0=1C@1856-999999"]}
+  - {name: crashman, replay: replays/random_202.txt, frames: 6000, args: "--stage 7", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily1, replay: replays/random_201.txt, frames: 6000, args: "--stage 8", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily2, replay: replays/random_202.txt, frames: 6000, args: "--stage 9", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily3, replay: replays/random_201.txt, frames: 6000, args: "--stage 10", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily4, replay: replays/random_202.txt, frames: 6000, args: "--stage 11", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily5, replay: replays/random_201.txt, frames: 6000, args: "--stage 12", pokes: ["6C0=1C@1856-999999"]}
+  - {name: wily6, replay: replays/random_202.txt, frames: 6000, args: "--stage 13", pokes: ["6C0=1C@1856-999999"]}

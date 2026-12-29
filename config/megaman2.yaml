@@ -1,0 +1,38 @@
+# Hints for the Mega Man 2 disassembler / recompiler.
+# Locations are "bank:addr" (decimal 16 KB bank, hex CPU address). Bank 15 is always at $C000-$FFFF.
+
+rom_sha1: 2290d8d839a303219e9327ea1451c5eea430f53d
+
+# Extra function entry points that static analysis cannot find.
+entries: []
+
+# Runtime coverage files (written by `megaman2 --interp --coverage FILE`).
+coverage:
+  - tests/coverage.txt
+
+# Bank mapped when a function is entered: "bank:addr": [bank] (null = leave to the analysis).
+call_banks: {}
+
+# Functions that restore the bank they found, which the dataflow cannot see.
+keeps_banks: []
+
+pointer_tables: []
+inline_args: {}
+inline_lists: []
+jump_tables: []
+inline_table_routines: []
+inline_table_sizes: {}
+
+names:
+  "15:C000": map_bank
+
+ram_names:
+  "0029": CUR_BANK
+
+data: []
+
+# C functions called before the instruction at bank:address, in recompiled and interpreted code.
+hooks:
+  "14:8091": hook_start_stage          # --stage, --room: a stage begins
+  "15:C50F": hook_start_room           # ...its first screen
+  "15:C7E6": hook_start_height         # ...where Mega Man lands
