@@ -26,13 +26,15 @@ static float price(int n) {
     return n < 9 ? p[n] : 4.0f / n;
 }
 
-/* the tile seen most often in the rows around y */
-static uint16_t most_common(const uint16_t g[ROWS][COLS], int y) {
+/* the tile seen most often in the rows around y, near this side */
+#define NEAR_SIDE 8
+static uint16_t most_common(const uint16_t g[ROWS][COLS], int y, int right) {
     static uint8_t count[IDS];
-    uint16_t best = g[y][0];
+    int x0 = right ? COLS - NEAR_SIDE : 0, x1 = x0 + NEAR_SIDE;
+    uint16_t best = g[y][right ? COLS - 1 : 0];
     int from = y < 2 ? 0 : y - 2, to = y > ROWS - 3 ? ROWS - 1 : y + 2;
-    for (int v = from; v <= to; v++) for (int x = 0; x < COLS; x++) if (++count[g[v][x]] > count[best]) best = g[v][x];
-    for (int v = from; v <= to; v++) for (int x = 0; x < COLS; x++) count[g[v][x]] = 0;
+    for (int v = from; v <= to; v++) for (int x = x0; x < x1; x++) if (++count[g[v][x]] > count[best]) best = g[v][x];
+    for (int v = from; v <= to; v++) for (int x = x0; x < x1; x++) count[g[v][x]] = 0;
     return best;
 }
 
@@ -41,7 +43,7 @@ static void grow_side(const uint16_t g[ROWS][COLS], int right, uint16_t out[ROWS
     for (int y = 0; y < ROWS; y++) {
         near[y] = g[y][right ? COLS - 1 : 0];
         far[y] = g[y][right ? COLS - 2 : 1];
-        common[y] = most_common(g, y);
+        common[y] = most_common(g, y, right);
     }
     int step = right ? 1 : -1;
     for (int n = 0; n < GROWN; n++) {
@@ -468,12 +470,42 @@ static void scatter_side(const uint16_t g[ROWS][COLS], int right, int blank, uin
     }
 }
 
+/* A line of text that (almost) reaches the side ends there: a copy of the picture without it, for the guess. */
+static void leave_out_text(uint16_t g[ROWS][COLS], int right) {
+    uint16_t common[ROWS], before[ROWS][COLS];
+    memcpy(before, g, sizeof before);
+    for (int y = 0; y < ROWS; y++) {
+        int most = 0;
+        for (int x = 0; x < COLS; x++) {
+            int n = 0;
+            for (int u = 0; u < COLS; u++) n += g[y][u] == g[y][x];
+            if (n > most) most = n, common[y] = g[y][x];
+        }
+        if (most < COLS / 4) common[y] = IDS;
+    }
+    for (int y = 1; y < ROWS - 1; y++) {
+        int step = right ? -1 : 1, x = right ? COLS - 1 : 0, n = 0;
+        if (common[y] == IDS) continue;
+        for (int i = 0; i < 2 && before[y][x] == common[y]; i++) x += step;
+        while (x + n * step >= 0 && x + n * step < COLS && before[y][x + n * step] != common[y]) {
+            int u = x + n * step;
+            if (before[y - 1][u] != common[y] || before[y + 1][u] != common[y]) break;
+            n++;
+        }
+        if (n < 3 || x + n * step < 0 || x + n * step >= COLS || before[y][x + n * step] != common[y]) continue;
+        for (int i = 0; i < n; i++) g[y][x + i * step] = common[y];
+    }
+}
+
 /* Tiles beside name table `page`: left (0) or right (1), nearest first. They
  * stay as they are until the outermost columns of the table change. */
-const uint16_t (*grown(int page, const uint16_t g[30][32], int right))[GROWN] {
+const uint16_t (*grown(int page, const uint16_t picture[30][32], int right))[GROWN] {
     static uint16_t kept[2][2][ROWS][GROWN], edge[2][2][ROWS][2];
     static uint8_t known[2][2];
-    uint16_t now[ROWS][2];
+    uint16_t now[ROWS][2], copy[ROWS][COLS];
+    const uint16_t (*g)[COLS] = (const uint16_t (*)[COLS])copy;
+    memcpy(copy, picture, sizeof copy);
+    leave_out_text(copy, right);
     for (int y = 0; y < ROWS; y++) {
         now[y][0] = g[y][right ? COLS - 1 : 0];
         now[y][1] = g[y][right ? COLS - 2 : 1];

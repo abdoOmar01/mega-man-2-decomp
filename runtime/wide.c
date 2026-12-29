@@ -72,6 +72,8 @@ static struct {
     uint8_t room_of[SCREENS];
 } map;
 
+/* the room of the last enemy, which turns into space when the fight begins; its stars also fly through the last one */
+enum { SPACE_STAGE = 13, SPACE_SCREEN = 31, BOSS_PHASE = 0xB1, BOSS_FIGHTS = 2, STAR = 0x70 };
 enum { TELEPORTERS = 12, MACHINE = 41 };    /* a stage, and the screen of the machine */
 
 static void load_map(void) {
@@ -360,7 +362,9 @@ void hook_object_drawn(void) {
         for (int i = 0; i < making.count; i++) making.s[i].entry = -1;
     }
     int entry = ram[SPRITES], object_x = full_x(slot), object_y = ram[DRAW_Y], from = -WIDE_MAX, to = WIDE_MAX * 2;
-    if (widened() && slot >= 2 && !sliding) {       /* where the room ends the original picture does, too */
+    int star = ram[STAGE] == SPACE_STAGE && slot >= FIRST_ENEMY && ram[TYPE + slot] == STAR;      /* the picture is full of them */
+    if (star) object_x = (uint8_t)(ram[X_OF + slot] - ram[CAMERA_X]);
+    else if (widened() && slot >= 2 && !sliding) {  /* where the room ends the original picture does, too */
         view_t v = view();
         from = most(v.first - camera_now(), from);
         to = least(v.end - camera_now(), to);
@@ -379,6 +383,7 @@ void hook_object_drawn(void) {
         if (ram[STAGE] == BEHIND_CLOUDS) attr |= 0x20;
         if (y < 0xF0 && (y >= 0 || (object_y < 0x40 && lowest >= 0)))
             add_sprite((sprite_t){x, y, rd(parts + 2 + i * 2), attr, slot, IN_ROOM, kept && y >= 0 ? entry : -1, from, to});
+        for (int side = -1; star && side <= 1; side += 2) add_sprite((sprite_t){x + side * SCREEN, y, rd(parts + 2 + i * 2), attr, slot, IN_ROOM, -1, from, to});
         if (kept) entry += 4;
     }
 }
@@ -398,7 +403,7 @@ void hook_go(void) { if (!suspended) ready = 0; }
 
 /* The game copies its list to the PPU. Where that was changed since it was made, the game
  * wants something else to be seen: a menu, for example. */
-void wide_oam_dma(uint8_t page) {
+static void make_shown(uint8_t page) {
     const uint8_t *now = ram + page * 256;
     int gone = 0, left = 0;
     shown.count = 0;
@@ -436,6 +441,38 @@ static void draw_sprite(const sprite_t *s, const uint8_t *bg, uint8_t *taken, in
             wide_fb[to] = colors[y][16 + (s->attr & 3) * 4 + p];
         }
     }
+}
+
+/* Stars, leaves and snow in fixed pictures: many of the same kind, each alone. They go round, so they can be everywhere. */
+#define MANY 12
+
+static void strew(void) {
+    int count = shown.count, n = 0;
+    static uint8_t alone[MAX_SPRITES];
+    for (int i = 0; i < count; i++) {
+        const sprite_t *a = &shown.s[i];
+        int same = 0;
+        alone[i] = a->object == NO_OBJECT;
+        for (int k = 0; k < count; k++) {
+            const sprite_t *b = &shown.s[k];
+            same += b->tile == a->tile;
+            /* parts of a figure touch each other exactly */
+            if (i != k && ((abs(a->x - b->x) == 8 && a->y == b->y) || (a->x == b->x && abs(a->y - b->y) == 8))) alone[i] = 0;
+        }
+        alone[i] &= same > 2;
+        n += alone[i];
+    }
+    for (int i = 0; n >= MANY && i < count; i++)
+        for (int side = -1; alone[i] && side <= 1; side += 2)
+            if (shown.count < MAX_SPRITES) {
+                shown.s[shown.count] = shown.s[i];
+                shown.s[shown.count++].x += side * SCREEN;
+            }
+}
+
+void wide_oam_dma(uint8_t page) {
+    make_shown(page);
+    if (wide_width > NES_W && !wide_in_room) strew();
 }
 
 /* bg = background as palette indexes */
@@ -478,9 +515,6 @@ static void log_sprites(int at) {
 
 /* ---- the picture ---- */
 static int done;
-
-/* the room of the last enemy, which turns into space when the fight begins */
-enum { SPACE_STAGE = 13, SPACE_SCREEN = 31, BOSS_PHASE = 0xB1, BOSS_FIGHTS = 2 };
 
 /* in the interrupt, when the game was ready */
 void hook_frame(void) {

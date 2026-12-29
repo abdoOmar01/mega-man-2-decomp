@@ -11,11 +11,14 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rom import ROOT, Rom  # noqa: E402
 
-SPRITES = 6, 0x8000             # bank: picture -> its parts: how many, where they are, then tile and colors of each
-PLACES, DOWN, RIGHT = 0x82AA, 0x833A, 0x843A
-STANDING = 1
+SPRITES = 10                    # bank
+PICTURES = 0x8000, 0x8200       # low and high: picture -> how many parts, which places, then tile and attributes of each
+PLACES = 0x8400, 0x8500         # low and high: -> 2 bytes further down and right for each part
+MIRRORED = 0x8600               # right -> the same when he looks to the right
+MOVES = 0xF900, 0xFA00          # bank 15, low and high: what he does -> pictures from the third byte on
+STANDING = 0
 TILES = 0, 0x9000               # bank, address of what he is made of
-COLORS = (None, 0x0F, 0x2C, 0x11), (None, 0x0F, 0x30, 0x37)     # body, face
+COLORS = (None, 0x0F, 0x2C, 0x11), (None, 0x0F, 0x20, 0x38)     # body, face
 SIDE = 26                       # with an outline, for windows with a light background
 SIZES = 16, 20, 24, 32, 40, 48, 64, 128, 256
 AS_PNG = 256                    # Windows wants bitmaps for the smaller ones
@@ -25,20 +28,24 @@ def hero(rom):
     """-> SIDE rows of SIDE colors, None = transparent"""
     text = open(os.path.join(ROOT, "runtime", "ppu.c")).read()
     rgb = [int(v, 16) for v in re.findall(r"0x(\w{6})", text[text.index("nes_rgb[64]"):])[:64]]
-    bank, table = SPRITES
-    parts = rom.word(bank, table + STANDING * 2)
-    places = rom.word(bank, PLACES + (rom.byte(bank, parts + 1) * 2 & 255))
+
+    def word(bank, tables, i):
+        return rom.byte(bank, tables[0] + i) | rom.byte(bank, tables[1] + i) << 8
+    parts = word(SPRITES, PICTURES, rom.byte(15, word(15, MOVES, STANDING) + 2))
+    places = word(SPRITES, PLACES, rom.byte(SPRITES, parts + 1))
     dots = {}
-    for i in range(rom.byte(bank, parts)):
-        place = rom.byte(bank, places + i)
-        x, y = ((rom.byte(bank, t + place) ^ 128) - 128 for t in (RIGHT, DOWN))
-        tile = TILES[1] + rom.byte(bank, parts + 2 + i * 2) * 16
-        colors = COLORS[rom.byte(bank, parts + 3 + i * 2) & 3]
+    for i in range(rom.byte(SPRITES, parts)):
+        y = (rom.byte(SPRITES, places + 2 + i * 2) ^ 128) - 128
+        x = (rom.byte(SPRITES, MIRRORED + rom.byte(SPRITES, places + 3 + i * 2)) ^ 128) - 128
+        tile = TILES[1] + rom.byte(SPRITES, parts + 2 + i * 2) * 16
+        attributes = rom.byte(SPRITES, parts + 3 + i * 2)
+        flip = 0 if attributes & 0x40 else 7        # (all are mirrored: he looks to the right)
+        colors = COLORS[attributes & 3]
         for k in range(64):
             low, high = (rom.byte(TILES[0], tile + k // 8 + plane) >> 7 - k % 8 & 1 for plane in (0, 8))
             if low | high:
                 c = rgb[colors[low | high << 1]]
-                dots.setdefault((x + k % 8, y + k // 8), (c >> 16, c >> 8 & 255, c & 255))
+                dots.setdefault((x + (k % 8 ^ flip), y + k // 8), (c >> 16, c >> 8 & 255, c & 255))
     xs, ys = [x for x, _ in dots], [y for _, y in dots]
     left, top = (SIDE - max(xs) + min(xs) - 1) // 2 - min(xs), (SIDE - max(ys) + min(ys) - 1) // 2 - min(ys)
     dots = {(x + left, y + top): c for (x, y), c in dots.items()}
