@@ -25,7 +25,6 @@ import explore  # noqa: E402
 
 FRAMES = 900
 FIRST_ENEMY = 16
-HELPER = "32"           # never seen, stays when a room is left
 INSIDE = 18             # pixels
 HIDDEN = 8              # frames it was not drawn: less is a kind of blinking
 BESIDE = 40             # pixels
@@ -47,7 +46,7 @@ def command(s, a, base):
     with open(base + ".txt", "w") as f:
         f.write(explore.buttons(rng, FRAMES))
     return [explore.EXE, "--headless", "--load", explore.STATE, "--replay", base + ".txt", "--frames", str(explore.BEGIN + FRAMES),
-            "--stage", "%d:%d" % s, "--poke", "6A=1C"]
+            "--stage", "%d:%d" % s, "--poke", "6C0=1C@%d-999999" % explore.LANDED]
 
 
 def play(s, a, folder):
@@ -68,7 +67,7 @@ def play(s, a, folder):
             now[int(slot)] = (kind, int(counts.split("/")[0])) + tuple(map(int, place.split(","))) + (wanted == "1", of_stage == "1")
         if not any(o[1] for o in now.values()):
             empty = blank = frame               # nothing at all is drawn: the weapon menu is open
-        if not any(slot >= FIRST_ENEMY and o[0] != HELPER for slot, o in now.items()):
+        if not any(slot >= FIRST_ENEMY for slot in now):
             empty = frame
         if entrances != rooms:
             rooms, entered = entrances, frame
@@ -99,7 +98,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=explore.JOBS)
     a = ap.parse_args()
     explore.prepare()
-    which = [Start(s, p) for s in range(10) for p in range(3)]
+    which = [Start(s, p) for s in range(14) for p in range(3)]
     if not a.starts:
         which += [s for s in explore.spots() if explore.entrance(s)][::a.step]
     kinds = collections.defaultdict(list)

@@ -34,5 +34,53 @@ data: []
 # C functions called before the instruction at bank:address, in recompiled and interpreted code.
 hooks:
   "14:8091": hook_start_stage          # --stage, --room: a stage begins
+  "14:80D2": hook_stage_loaded
+  "14:809D": hook_start_place          # ...from where it goes on after a death
   "15:C50F": hook_start_room           # ...its first screen
   "15:C7E6": hook_start_height         # ...where Mega Man lands
+  "15:CC7F": hook_sprites_begin        # the list of sprites is made anew
+  "15:CE96": hook_object_drawn         # ...one object
+  "15:CDBE": hook_object_over          # ...one that ends
+  "15:CDE6": hook_object_over
+  "15:CE2E": hook_object_over
+  "15:CF40": hook_object_over
+  "15:CFC9": hook_gauge                # ...energy bars
+  "15:CCFF": hook_sprites_end
+  "15:CFFD": hook_frame                # interrupt for which the game was ready
+  "14:90C9": hook_next_room            # the picture moves to another room
+  "14:8F06": hook_next_room_done
+  "14:8F9A": hook_next_room_done
+  "14:812B": hook_ready                # READY is shown
+  "14:8157": hook_go
+  # enemies up to the edges of the wide picture
+  "14:8165": hook_stage_begins         # all that can be seen when a stage begins
+  "14:9220": hook_room_cleared
+  "15:D670": hook_edges                # how far the game looks for new ones
+  "15:D67F": hook_enemy_left
+  "15:D68E": hook_enemy_left_next
+  "15:D6B4": hook_item_left
+  "15:D6C8": hook_item_left_next
+  "15:D6EF": hook_enemy_right
+  "15:D6FD": hook_enemy_right_next
+  "15:D71F": hook_item_right
+  "15:D732": hook_item_right_next
+  "15:D761": hook_no_slot
+  "15:D7DA": hook_no_slot_item
+  "15:D763": hook_enemy_made
+  "15:D7DE": hook_enemy_made
+  "15:D77C": hook_new_object
+  "14:AC01": hook_from_the_side
+  "15:EF50": hook_other_screen         # who is removed
+  "15:EF56": hook_too_far_left
+  "15:EF82": hook_other_screen
+  "15:EF88": hook_too_far_right
+  "15:EFEA": hook_still_seen
+  "15:E4F4": hook_shot_seen
+  "14:99E2": hook_part_seen
+  "15:E575": hook_hits_player          # what hits what
+  "15:E61E": hook_hits_shot
+  "14:8D34": hook_stands_on_enemy
+  "14:8D9B": hook_stands_on_item
+  "15:EFFD": hook_from_player          # where is Mega Man?
+  "15:F1A0": hook_to_player
+  "14:AB8E": hook_side_of_player

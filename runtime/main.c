@@ -492,8 +492,8 @@ static void choose_room(void) {
 void hook_start_stage(void) {
     if (opt_stage < 0) return;
     ram[STAGE] = opt_stage;
-    ram[PLACE] = (opt_stage & 8 ? 3 : 0) + (opt_room < 0 ? opt_place : 0);
 }
+void hook_start_place(void) { if (opt_stage >= 0 && opt_room < 0) ram[PLACE] += opt_place; }
 void hook_start_room(void) {
     if (opt_room < 0) return;
     const uint8_t *b = stage_bank();
