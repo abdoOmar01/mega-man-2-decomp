@@ -57,7 +57,7 @@ long wide_frames, wide_late;    /* pictures of rooms; those for which the game w
 static int improved(void) { return (smooth || wide_width > NES_W) && !suspended; }
 
 /* as it was when the picture began */
-static struct { int camera, up_down, slide, to, other; } now;
+static struct { int camera, up_down, slide, to, other, space; } now;
 
 /* ---- the map ---- */
 #define SCREENS 0x40
@@ -72,6 +72,8 @@ static struct {
     uint8_t room_of[SCREENS];
 } map;
 
+enum { TELEPORTERS = 12, MACHINE = 41 };    /* a stage, and the screen of the machine */
+
 static void load_map(void) {
     if (map.stage == ram[STAGE] + 1) return;
     map.stage = ram[STAGE] + 1;
@@ -82,10 +84,17 @@ static void load_map(void) {
     for (int s = 0; s < SCREENS && map.rooms < ROOMS; map.rooms++) {
         int b = map.rom[0x3400 + map.rooms], n = map.rooms;
         if (b == 0xFF) break;
+        if (ram[STAGE] >= 8 && n == map.rom[0x3B33]) s = map.rom[0x3B39];     /* in the last stage two screens are left out before it */
         map.room[n].first = s;
         map.room[n].exits = b >> 5;
         for (int i = 0; i <= (b & 31) && s < SCREENS; i++) map.room_of[s++] = n;
         map.room[n].last = s - 1;
+    }
+    /* the teleporter that appears after the eight robots leads to two more */
+    for (int s = MACHINE - 1; ram[STAGE] == TELEPORTERS && s <= MACHINE; s++) {
+        map.room[map.rooms].first = map.room[map.rooms].last = s;
+        map.room[map.rooms].exits = 0;
+        map.room_of[s] = map.rooms++;
     }
 }
 
@@ -132,6 +141,18 @@ static struct { uint8_t valid, tiles[0x1000]; uint32_t colors[16]; } old;
 static uint32_t last_colors[16];
 static int tiles_at(void) { return (ppu_frame()->line_ctrl[120] & 0x10) << 8; }
 
+#define SCENERY 6                   /* columns on each side, see tools/scenery.py */
+extern const uint8_t scenery[8][ROOMS][2][SCENERY][8], scenery_mirrored[8][ROOMS][2];
+
+/* The block in a column of the row of rooms from left to right, or beside it. mirror: it is to be drawn from right to left. */
+static int block_in(int col, int by, int left, int right, int *mirror) {
+    *mirror = 0;
+    if (col * 32 >= left && col * 32 < right) return block_at(col >> 3, col & 7, by);
+    int side = col * 32 >= right, away = side ? col - right / 32 : left / 32 - 1 - col, end = room_of(side ? (right >> 8) - 1 : left >> 8);
+    *mirror = scenery_mirrored[map.bank][end][side] ? 31 : 0;
+    return scenery[map.bank][end][side][away < SCENERY ? away : SCENERY - 1][by];
+}
+
 static void draw_map(uint8_t *out, int camera, int at, int y0, int y1, const int *row) {
     const ppu_frame_t *f = ppu_frame();
     int left, right;
@@ -139,9 +160,9 @@ static void draw_map(uint8_t *out, int camera, int at, int y0, int y1, const int
     int replaced = old.valid && memcmp(old.tiles, chr_ram + tiles_at(), sizeof old.tiles), here = map.room[room_of(camera >> 8)].first;
     for (int col = floor_div(camera - at, 32); col * 32 < camera - at + wide_width; col++) {
         int x0 = col * 32 - (camera - at), side = col * 32 < left ? 0 : col * 32 >= right ? 1 : -1;
-        if (side >= 0) continue;
         uint8_t block[8];
-        for (int by = 0; by < 8; by++) block[by] = block_at(col >> 3, col & 7, by);
+        int mirror;
+        for (int by = 0; by < 8; by++) block[by] = block_in(col, by, left, right, &mirror);
         for (int y = y0; y < y1; y++) {
             int r = row[y], b = block[r >> 5], half = r >> 4 & 1;
             uint8_t *line = out + y * wide_width;
@@ -149,15 +170,15 @@ static void draw_map(uint8_t *out, int camera, int at, int y0, int y1, const int
                 int square = map.rom[b * 4 + (q >> 1) * 2 + half];
                 int tile = (square * 4 + (q & 1) * 2 + (r >> 3 & 1)) & 255;
                 int palette = map.rom[0x400 + b] >> (half * 4 + (q >> 1) * 2) & 3;
-                if (now.slide && (col >> 3 == camera >> 8 || col >> 3 == (camera >> 8) + 1)) {     /* these two are there: with open doors */
+                if (side < 0 && now.slide && (col >> 3 == camera >> 8 || col >> 3 == (camera >> 8) + 1)) {     /* these two are there: with open doors */
                     int there = ppu_tile((col * 4 + q) & 63, r >> 3);
                     tile = there & 255, palette = there >> 8;
                 }
                 const uint8_t *t = chr_ram + ((f->line_ctrl[y] & 0x10) << 8 | tile << 4 | (r & 7));
-                int as_before = replaced && col >> 3 < here ? OLD : 0;
+                int as_before = replaced && (side >= 0 || col >> 3 < here) ? OLD : 0;
                 if (as_before) t = old.tiles + (tile << 4 | (r & 7));
                 for (int i = 0; i < 8; i++) {
-                    int x = x0 + q * 8 + i, p = (t[0] >> (7 - i) & 1) | (t[8] >> (7 - i) & 1) << 1;
+                    int x = x0 + ((q * 8 + i) ^ mirror), p = (t[0] >> (7 - i) & 1) | (t[8] >> (7 - i) & 1) << 1;
                     if (x >= 0 && x < wide_width) line[x] = (p ? palette << 2 | p : 0) | as_before;
                 }
             }
@@ -458,6 +479,9 @@ static void log_sprites(int at) {
 /* ---- the picture ---- */
 static int done;
 
+/* the room of the last enemy, which turns into space when the fight begins */
+enum { SPACE_STAGE = 13, SPACE_SCREEN = 31, BOSS_PHASE = 0xB1, BOSS_FIGHTS = 2 };
+
 /* in the interrupt, when the game was ready */
 void hook_frame(void) {
     if (suspended) return;
@@ -467,6 +491,7 @@ void hook_frame(void) {
     now.up_down = moving_up_down;
     now.slide = sliding && !moving_up_down;
     now.to = ram[SCREEN_OF];
+    now.space = ram[STAGE] == SPACE_STAGE && now.camera == SPACE_SCREEN * SCREEN && ram[BOSS_PHASE] >= BOSS_FIGHTS;
     now.other = ram[OTHER_CAMERA] | ram[OTHER_CAMERA + 2] | ram[OTHER_CAMERA + 3];
 }
 void hook_next_room(void) {
@@ -539,14 +564,62 @@ static void extend_tiles(uint8_t *bg, int at) {
     }
 }
 
+/* The beams in the stage of Quick Man are drawn into the tile memory. They go on beside the room, up to the next wall. */
+enum { BEAM_STAGE = 4, BEAM = 0x74, BEAM_COLORS = 1 };
+
+static void draw_beams(uint8_t *bg, int screen, int at, int y0, int y1, const int *row) {
+    const ppu_frame_t *f = ppu_frame();
+    int left, right, mirror;
+    if (ram[STAGE] != BEAM_STAGE) return;
+    row_around(screen, &left, &right);
+    for (int y = y0; y < y1; y++) {
+        uint8_t *line = bg + y * wide_width;
+        int table = (f->line_x[y] >> 8 & 1) * 32, r = row[y];
+        for (int x = 0; x < 32; x++) {
+            int tile = ppu_tile(table + x, r >> 3) & 255, from = at + x * 8, to = from + 8;
+            if ((tile & ~3) != BEAM) continue;
+            const uint8_t *t = chr_ram + ((f->line_ctrl[y] & 0x10) << 8 | tile << 4 | (r & 7));
+            for (int side = -1; side <= 1; side += 2) {
+                if (side < 0 ? x || screen * SCREEN != left : x != 31 || (screen + 1) * SCREEN != right) continue;
+                for (int q = side < 0 ? -1 : 16; ; q += side) {         /* squares */
+                    int b = block_in(screen * 8 + floor_div(q, 2), r >> 5, left, right, &mirror), end = side < 0 ? (from = at + q * 16) : (to = at + q * 16 + 16);
+                    if (map.rom[b * 4 + ((q & 1) ^ (mirror & 1)) * 2 + (r >> 4 & 1)] >> 6) { if (side < 0) from += 16; else to -= 16; break; }
+                    if (end <= 0 || end >= wide_width) break;
+                }
+            }
+            for (int i = from < 0 ? 0 : from; i < to && i < wide_width; i++) {
+                int bit = 7 - ((i - at) & 7), p = (t[0] >> bit & 1) | (t[8] >> bit & 1) << 1;
+                line[i] = p ? BEAM_COLORS << 2 | p : 0;
+            }
+        }
+    }
+}
+
+/* The room of the last enemy turns into space: both screens of the tile memory are full of stars then, and go round. */
+static void draw_space(uint8_t *bg, int at) {
+    const ppu_frame_t *f = ppu_frame();
+    for (int y = 0; y < NES_H; y++)
+        for (int x = 0; x < wide_width; x++) {
+            int tx = (f->line_x[y] + x - at) & 511, ty = (f->line_y[y] + y) % 240, t = ppu_tile(tx >> 3, ty >> 3), bit = 7 - (tx & 7);
+            const uint8_t *c = chr_ram + ((f->line_ctrl[y] & 0x10) << 8 | (t & 255) << 4 | (ty & 7));
+            int p = (c[0] >> bit & 1) | (c[8] >> bit & 1) << 1;
+            bg[y * wide_width + x] = p ? t >> 8 << 2 | p : 0;
+        }
+}
+
 /* -> "at" */
 static int draw_room(uint8_t *bg) {
     const ppu_frame_t *f = ppu_frame();
     int row[NES_H];
     for (int y = 0; y < NES_H; y++) row[y] = now.other ? y : (f->line_y[y] + y) % 240;
     int at = place(now.camera);
+    if (now.space) {
+        draw_space(bg, at);
+        return at;
+    }
     if (!now.up_down) {
         draw_map(bg, now.camera, at, 0, NES_H, row);
+        if (!(now.camera & 255)) draw_beams(bg, now.camera >> 8, at, 0, NES_H, row);
         return at;
     }
     /* line where the lower room begins; the upper one scrolls out or in above it */
@@ -556,6 +629,8 @@ static int draw_room(uint8_t *bg) {
     at = (at * (240 - moved) + there * moved + 120) / 240;
     draw_map(bg, (now.up_down == 1 ? now.to : from) * SCREEN, at, 0, edge, row);
     draw_map(bg, (now.up_down == 1 ? from : now.to) * SCREEN, at, edge, NES_H, row);
+    if (now.up_down == 1) draw_beams(bg, from, at, edge, NES_H, row);
+    else draw_beams(bg, from, at, 0, edge, row);
     return at;
 }
 

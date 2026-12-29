@@ -486,7 +486,10 @@ static int opt_stage = -1, opt_place, opt_room = -1, room_first, room_screen;
 
 static const uint8_t *stage_bank(void) { return prg_rom + (opt_stage & 7) * 0x4000; }
 static void choose_room(void) {
-    for (int i = 0; i < opt_room; i++) room_first += (stage_bank()[0x3400 + i] & 31) + 1;
+    const uint8_t *b = stage_bank();
+    int from = opt_stage < 8 ? 0 : b[0x3B33];
+    room_first = opt_stage < 8 ? 0 : b[0x3B39];
+    for (int i = from; i < opt_room; i++) room_first += (b[0x3400 + i] & 31) + 1;
     room_screen += room_first;
 }
 void hook_start_stage(void) {

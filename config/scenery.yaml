@@ -1,0 +1,39 @@
+# Scenery beside narrow rooms is chosen by tools/scenery.py. Where that looks wrong:
+#   apart: STAGE: [ROOM...]                from this room on the stage looks different: columns only come from the same part
+#   same: STAGE: COST                      how bad it is to repeat a block that never stands beside itself (0.6)
+#   "STAGE:ROOM left": repeat              the last column of the room again and again
+#   "STAGE:ROOM left": mirror              the room as in a mirror: no edge is cut
+#   "STAGE:ROOM right": 12.3 12.4 13.0     these columns of the stage (screen.column), from the room outwards
+
+apart:
+  3: [3]                # under water
+  7: [9, 12]            # evening, night
+  9: [12]               # the last boss is behind pink walls
+
+same:                   # clouds and drains end somewhere
+  1: 5
+  7: 5
+  8: 5
+
+# next to these walls the dry part of the stage would begin
+"10:18 right": repeat
+"10:19 right": repeat
+"10:20 right": repeat
+"10:21 right": repeat
+
+# clouds
+"1:1 left": mirror
+"1:1 right": mirror
+"1:4 right": mirror
+"7:7 left": mirror
+
+# more water, not the waterfalls
+"3:3 left": mirror
+"3:3 right": mirror
+"3:7 right": mirror
+
+# teleporters
+"12:18 left": mirror
+"12:18 right": mirror
+"12:23 left": mirror
+"12:23 right": mirror

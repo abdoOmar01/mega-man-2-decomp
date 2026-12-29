@@ -32,6 +32,7 @@ BEGIN = 1880                    # frame when the player can move
 JOBS = max(1, (os.cpu_count() or 2) - 2)
 LIMIT = 40                      # seconds for one run; longer = the game hangs
 MENU = re.compile(r"room, (128|144|160|176|192|208),(48|64|80|96|112|128|144|160|176)$")        # the last wrong part of the picture
+TELEPORTED = (12, 40), (12, 41)     # no stage begins there: see tests/cases.yaml
 LANDED = 1856                   # frame after the beam that brings him, and before he can die where it ends
 EXITS = {4: 1, 1: 2, 2: 3}      # b5-7 of the room -> direction in $37
 ROM = Rom()
@@ -42,7 +43,7 @@ Spot = collections.namedtuple("Spot", "stage room screen last exits")
 def spots(stages=""):
     """every screen"""
     return [Spot(r.stage, r.number, s, s == r.last, r.exits) for r in rooms.all_rooms(ROM) for s in range(r.first, r.last + 1)
-            if not stages or str(r.stage) in stages.split(",")]
+            if (not stages or str(r.stage) in stages.split(",")) and (r.stage, s) not in TELEPORTED]
 
 
 def entrance(spot):

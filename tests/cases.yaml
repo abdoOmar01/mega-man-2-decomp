@@ -19,3 +19,7 @@ cases:
   - {name: wily4, replay: replays/random_202.txt, frames: 6000, args: "--stage 11", pokes: ["6C0=1C@1856-999999"]}
   - {name: wily5, replay: replays/random_201.txt, frames: 6000, args: "--stage 12", pokes: ["6C0=1C@1856-999999"]}
   - {name: wily6, replay: replays/random_202.txt, frames: 6000, args: "--stage 13", pokes: ["6C0=1C@1856-999999"]}
+  # the last teleporters ($AD: what he touches), then the machine of Dr. Wily
+  - {name: machine, replay: replays/random_201.txt, frames: 6000, args: "--stage 12:2", pokes: ["6C0=1C@1856-999999", "BC=7F@1700-1899", "B3=7@1890-1901", "AD=7D@1900-1900", "AD=7E@2300-2300"]}
+  # through the last door
+  - {name: alien, replay: replays/alien.txt, frames: 5800, args: "--room 13:13:5", pokes: ["6C0=1C@1856-999999", "460=C8@1856-1856", "4A0=B0@1856-1856"]}

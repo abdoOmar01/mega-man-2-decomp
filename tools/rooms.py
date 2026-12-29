@@ -24,7 +24,7 @@ from rom import Rom  # noqa: E402
 STAGES = ("Heat Man", "Air Man", "Wood Man", "Bubble Man", "Quick Man", "Flash Man", "Metal Man", "Crash Man",
           "Wily 1", "Wily 2", "Wily 3", "Wily 4", "Wily 5", "Wily 6")
 AIR, SOLID = 0, 1               # b6-7 of a square; the others depend on the stage
-FIRST_ROOM = 0xBB30
+FIRST_ROOM, FIRST_SCREEN = 0xBB30, 0xBB36
 
 
 class Room:
@@ -50,12 +50,18 @@ def rooms_of(rom, stage):
     begin = rom.byte(bank, FIRST_ROOM + 3) if stage >= 8 else 0
     while rom.byte(bank, 0xB400 + number) != 0xFF:
         b = rom.byte(bank, 0xB400 + number)
+        if stage >= 8 and number == begin:
+            first = rom.byte(bank, FIRST_SCREEN + 3)    # in the last stage two screens are left out before it
         room = Room(stage, number, first, first + (b & 31), b >> 5)
         if number >= begin:
             out.append(room)
-            if not room.exits and stage < 12:   # the room of the last boss (in the last stages he sends one on)
+            if not room.exits and (stage != 12 or len(out) == 2):       # the room of the last boss
                 break
         first, number = room.last + 1, number + 1
+    if stage == 12:         # teleporters and a robot; then the teleporter to Wily's machine
+        while rom.byte(bank, 0xB400 + number) != 0xFF:
+            number += 1
+        out += [Room(stage, number, 40, 40, 0), Room(stage, number + 1, 41, 41, 0)]
     return out
 
 
