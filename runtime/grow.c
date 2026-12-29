@@ -119,7 +119,9 @@ static int scattered(const uint16_t g[ROWS][COLS], int blank) {
     for (int y = 0; y < ROWS; y++) {
         int empty = 0;
         for (int i = 0; i < NEAR_EDGE; i++) empty += (g[y][i] == blank) + (g[y][COLS - 1 - i] == blank);
-        things += 2 * NEAR_EDGE - empty;
+        int stripe = !empty;            /* the same tile at both edges goes on, it is not strewn */
+        for (int i = 0; i < NEAR_EDGE; i++) stripe &= g[y][i] == g[y][0] && g[y][COLS - 1 - i] == g[y][0];
+        if (!stripe) things += 2 * NEAR_EDGE - empty;
         run = empty ? 0 : run + 1;
         if (run > 3) return 0;
     }
